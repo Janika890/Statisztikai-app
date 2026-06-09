@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Adat Vizualizáló — Vizuális Statisztika</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#f6f8fb;
+    --card:#ffffff;
+    --ink:#1a2233;
+    --muted:#6b7689;
+    --line:#e7ecf3;
+    --brand:#4f7cff;
+    --brand-soft:#eaf0ff;
+    --green:#22b07d;
+    --amber:#f5a623;
+    --red:#ef5a6f;
+    --shadow:0 1px 2px rgba(20,30,55,.04),0 8px 24px rgba(20,30,55,.06);
+    --radius:16px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 22px 80px}
+  header.top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:26px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:13px}
+  .logo{width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#4f7cff,#7a5cff);display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 6px 16px rgba(79,124,255,.35)}
+  .brand h1{font-size:19px;margin:0;letter-spacing:-.2px}
+  .brand p{margin:0;font-size:13px;color:var(--muted)}
+  .toolbar{display:flex;gap:9px;flex-wrap:wrap}
+  button,.btn{
+    font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);
+    padding:9px 15px;border-radius:11px;cursor:pointer;font-weight:600;font-size:14px;
+    transition:.15s;display:inline-flex;align-items:center;gap:7px;
+  }
+  button:hover,.btn:hover{border-color:#cdd7e6;transform:translateY(-1px)}
+  .btn-primary{background:var(--brand);color:#fff;border-color:var(--brand)}
+  .btn-primary:hover{background:#3f6cf0}
+  .btn-ghost{background:transparent}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+
+  /* Upload / empty state */
+  #intro{padding:0}
+  .drop{
+    margin:0;padding:46px 28px;text-align:center;border:2px dashed #cfdaee;border-radius:var(--radius);
+    background:linear-gradient(180deg,#fbfcff,#f4f7fd);transition:.2s;cursor:pointer;
+  }
+  .drop.drag{border-color:var(--brand);background:var(--brand-soft)}
+  .drop h2{margin:14px 0 6px;font-size:20px}
+  .drop p{margin:0;color:var(--muted);font-size:14px}
+  .drop .icon{width:64px;height:64px;border-radius:18px;background:var(--brand-soft);display:inline-flex;align-items:center;justify-content:center;color:var(--brand)}
+  .or{display:flex;align-items:center;gap:14px;color:var(--muted);font-size:13px;margin:22px 0}
+  .or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+  .alt-actions{display:flex;gap:11px;justify-content:center;flex-wrap:wrap}
+
+  /* Controls bar */
+  #controls{display:none;gap:14px;flex-wrap:wrap;align-items:flex-end;padding:18px 20px;margin-bottom:22px}
+  .field{display:flex;flex-direction:column;gap:6px}
+  .field label{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+  select,input[type=text]{font:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);min-width:160px}
+  select:focus,input:focus{outline:none;border-color:var(--brand)}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .seg button{border:none;border-radius:0;background:#fff;padding:9px 14px}
+  .seg button.active{background:var(--brand);color:#fff}
+  .spacer{flex:1}
+
+  /* KPI */
+  #dash{display:none}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px;margin-bottom:22px}
+  .kpi{padding:18px 20px}
+  .kpi .label{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+  .kpi .value{font-size:27px;font-weight:800;margin-top:7px;letter-spacing:-.5px}
+  .kpi .sub{font-size:12px;color:var(--muted);margin-top:3px}
+  .kpi .dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:middle}
+
+  .charts{display:grid;grid-template-columns:1.5fr 1fr;gap:18px;margin-bottom:22px}
+  @media(max-width:840px){.charts{grid-template-columns:1fr}}
+  .panel{padding:18px 20px}
+  .panel h3{margin:0 0 14px;font-size:15px;display:flex;align-items:center;justify-content:space-between}
+  .panel .chartbox{position:relative;height:300px}
+
+  /* Table */
+  .tablecard{padding:18px 20px;overflow:hidden}
+  .table-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+  .table-scroll{overflow:auto;max-height:460px;border:1px solid var(--line);border-radius:12px}
+  table{border-collapse:collapse;width:100%;font-size:14px}
+  thead th{position:sticky;top:0;background:#f4f7fd;text-align:left;padding:11px 14px;font-weight:700;border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap;user-select:none}
+  thead th:hover{background:#eaf0fb}
+  thead th .arrow{color:var(--brand);font-size:11px;margin-left:4px}
+  tbody td{padding:10px 14px;border-bottom:1px solid var(--line);white-space:nowrap}
+  tbody tr:hover{background:#fafbfe}
+  tbody tr:last-child td{border-bottom:none}
+  .count-pill{background:var(--brand-soft);color:var(--brand);font-weight:700;font-size:12px;padding:3px 10px;border-radius:20px}
+
+  /* Manual editor modal */
+  .modal-bg{display:none;position:fixed;inset:0;background:rgba(20,30,55,.45);z-index:50;align-items:center;justify-content:center;padding:20px}
+  .modal{background:#fff;border-radius:18px;max-width:760px;width:100%;max-height:88vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(20,30,55,.3)}
+  .modal header{padding:18px 22px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+  .modal header h3{margin:0;font-size:17px}
+  .modal .body{padding:18px 22px;overflow:auto}
+  .modal .foot{padding:14px 22px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .grid-edit{border-collapse:collapse;width:100%}
+  .grid-edit th,.grid-edit td{border:1px solid var(--line);padding:0}
+  .grid-edit th{background:#f4f7fd}
+  .grid-edit input{border:none;width:100%;padding:8px 10px;background:transparent;min-width:120px}
+  .grid-edit input:focus{outline:2px solid var(--brand);outline-offset:-2px;border-radius:4px}
+  .grid-edit th input{font-weight:700}
+  .x{cursor:pointer;color:var(--red);text-align:center;font-weight:700;padding:0 8px}
+  .hint{font-size:13px;color:var(--muted)}
+  footer.foot-note{text-align:center;color:var(--muted);font-size:12.5px;margin-top:30px}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div class="brand">
+      <div class="logo">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+      </div>
+      <div>
+        <h1>Adat Vizualizáló</h1>
+        <p>Tölts fel adatot, és kész a vizuális statisztika</p>
+      </div>
+    </div>
+    <div class="toolbar" id="topActions" style="display:none">
+      <button class="btn-ghost" id="btnEdit">✏️ Adatok szerkesztése</button>
+      <button class="btn-ghost" id="btnReplace">📁 Új fájl</button>
+      <button class="btn-ghost" id="btnExport">⬇️ CSV mentése</button>
+    </div>
+  </header>
+
+  <!-- INTRO / UPLOAD -->
+  <section id="intro" class="card">
+    <div class="drop" id="drop">
+      <div class="icon">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>
+      </div>
+      <h2>Húzd ide a fájlt, vagy kattints a feltöltéshez</h2>
+      <p>Támogatott formátumok: CSV, Excel (.xlsx, .xls)</p>
+      <input type="file" id="fileInput" accept=".csv,.xlsx,.xls" class="hidden">
+      <div class="or">vagy</div>
+      <div class="alt-actions">
+        <button class="btn-primary" id="btnManual">✚ Adatok kézi bevitele</button>
+        <button id="btnSample">🎲 Mintaadat betöltése</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- CONTROLS -->
+  <div id="controls" class="card">
+    <div class="field">
+      <label>Kategória (csoportosítás)</label>
+      <select id="catCol"></select>
+    </div>
+    <div class="field">
+      <label>Érték (szám)</label>
+      <select id="valCol"></select>
+    </div>
+    <div class="field">
+      <label>Összesítés</label>
+      <select id="aggFn">
+        <option value="sum">Összeg</option>
+        <option value="avg">Átlag</option>
+        <option value="count">Darabszám</option>
+        <option value="max">Maximum</option>
+        <option value="min">Minimum</option>
+      </select>
+    </div>
+    <div class="spacer"></div>
+    <div class="field">
+      <label>Diagram típus</label>
+      <div class="seg" id="chartType">
+        <button data-t="bar" class="active">Oszlop</button>
+        <button data-t="line">Vonal</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- DASHBOARD -->
+  <section id="dash">
+    <div class="kpis" id="kpis"></div>
+
+    <div class="charts">
+      <div class="panel card">
+        <h3><span id="mainChartTitle">Összesítés kategóriánként</span></h3>
+        <div class="chartbox"><canvas id="mainChart"></canvas></div>
+      </div>
+      <div class="panel card">
+        <h3>Megoszlás</h3>
+        <div class="chartbox"><canvas id="pieChart"></canvas></div>
+      </div>
+    </div>
+
+    <div class="tablecard card">
+      <div class="table-head">
+        <h3 style="margin:0">Adattáblázat <span class="count-pill" id="rowCount">0 sor</span></h3>
+        <input type="text" id="search" placeholder="🔍 Keresés az adatok között…" style="min-width:240px">
+      </div>
+      <div class="table-scroll">
+        <table id="dataTable"><thead></thead><tbody></tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot-note">Minden feldolgozás helyben, a böngésződben történik — az adataid nem hagyják el a géped.</footer>
+</div>
+
+<!-- MANUAL EDITOR MODAL -->
+<div class="modal-bg" id="modal">
+  <div class="modal">
+    <header>
+      <h3>Adatok kézi bevitele</h3>
+      <button class="btn-ghost" id="modalClose">✕</button>
+    </header>
+    <div class="body">
+      <p class="hint">Írd át a fejléceket és a cellákat. Új sort/oszlopot a lenti gombokkal adhatsz hozzá. Az oszlop fejlécére kattintva átnevezheted.</p>
+      <table class="grid-edit" id="gridEdit"></table>
+    </div>
+    <div class="foot">
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button id="addRow">＋ Sor</button>
+        <button id="addCol">＋ Oszlop</button>
+      </div>
+      <button class="btn-primary" id="applyManual">Statisztika készítése</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+let DATA = [];        // array of objects
+let COLUMNS = [];     // column names
+let mainChart=null, pieChart=null;
+let chartKind='bar';
+let sortState={col:null,dir:1};
+
+const PALETTE=['#4f7cff','#7a5cff','#22b07d','#f5a623','#ef5a6f','#21c1d6','#ff8a5c','#9b6dff','#3ec97a','#ffd166','#5c8aff','#e15c97'];
+
+/* ---------- number helpers ---------- */
+const isNum = v => v!==''&&v!=null&&!isNaN(parseFloat(String(v).replace(/\s/g,'').replace(',','.')));
+const toNum = v => parseFloat(String(v).replace(/\s/g,'').replace(',','.'));
+const fmt = n => {
+  if(n==null||isNaN(n)) return '–';
+  const abs=Math.abs(n);
+  if(abs>=1e9) return (n/1e9).toFixed(2)+' Mrd';
+  if(abs>=1e6) return (n/1e6).toFixed(2)+' M';
+  if(abs>=1e3) return new Intl.NumberFormat('hu-HU',{maximumFractionDigits:0}).format(Math.round(n));
+  return new Intl.NumberFormat('hu-HU',{maximumFractionDigits:2}).format(n);
+};
+
+/* ---------- ingest ---------- */
+function loadData(rows){
+  DATA = rows.filter(r=>Object.values(r).some(v=>v!==''&&v!=null));
+  COLUMNS = rows.length?Object.keys(rows[0]):[];
+  if(!DATA.length){alert('Nem találtam adatot a fájlban.');return;}
+  $('#intro').classList.add('hidden');
+  $('#controls').style.display='flex';
+  $('#dash').style.display='block';
+  $('#topActions').style.display='flex';
+  setupColumnPickers();
+  render();
+}
+
+function setupColumnPickers(){
+  const numericCols = COLUMNS.filter(c=>DATA.some(r=>isNum(r[c]))&&DATA.filter(r=>isNum(r[c])).length>=DATA.length*0.5);
+  const catCols = COLUMNS.filter(c=>!numericCols.includes(c));
+  const fillSel=(sel,cols,fallback)=>{sel.innerHTML='';(cols.length?cols:fallback).forEach(c=>{const o=document.createElement('option');o.value=c;o.textContent=c;sel.appendChild(o);});};
+  fillSel($('#catCol'), catCols, COLUMNS);
+  fillSel($('#valCol'), numericCols, COLUMNS);
+  // default agg
+  $('#aggFn').value = numericCols.length? 'sum':'count';
+}
+
+/* ---------- aggregation ---------- */
+function aggregate(){
+  const cat=$('#catCol').value, val=$('#valCol').value, fn=$('#aggFn').value;
+  const groups={};
+  DATA.forEach(r=>{
+    const k=(r[cat]??'(üres)')===''?'(üres)':String(r[cat]??'(üres)');
+    if(!groups[k]) groups[k]={sum:0,count:0,min:Infinity,max:-Infinity,nums:0};
+    const g=groups[k]; g.count++;
+    if(isNum(r[val])){const n=toNum(r[val]);g.sum+=n;g.nums++;g.min=Math.min(g.min,n);g.max=Math.max(g.max,n);}
+  });
+  let entries=Object.entries(groups).map(([k,g])=>{
+    let v; switch(fn){
+      case 'sum':v=g.sum;break;
+      case 'avg':v=g.nums?g.sum/g.nums:0;break;
+      case 'count':v=g.count;break;
+      case 'max':v=g.max===-Infinity?0:g.max;break;
+      case 'min':v=g.min===Infinity?0:g.min;break;
+    }
+    return {key:k,value:v};
+  });
+  entries.sort((a,b)=>b.value-a.value);
+  return entries;
+}
+
+/* ---------- KPIs ---------- */
+function renderKPIs(){
+  const val=$('#valCol').value;
+  const nums=DATA.map(r=>r[val]).filter(isNum).map(toNum);
+  const sum=nums.reduce((a,b)=>a+b,0);
+  const avg=nums.length?sum/nums.length:0;
+  const max=nums.length?Math.max(...nums):0;
+  const min=nums.length?Math.min(...nums):0;
+  const cards=[
+    {label:'Rekordok száma',value:fmt(DATA.length),sub:'összes sor',color:'#4f7cff'},
+    {label:`Összeg — ${val}`,value:fmt(sum),sub:'teljes érték',color:'#22b07d'},
+    {label:'Átlag',value:fmt(avg),sub:'átlagos érték',color:'#f5a623'},
+    {label:'Maximum',value:fmt(max),sub:'legmagasabb',color:'#7a5cff'},
+    {label:'Minimum',value:fmt(min),sub:'legalacsonyabb',color:'#ef5a6f'},
+  ];
+  $('#kpis').innerHTML=cards.map(c=>`
+    <div class="kpi card">
+      <div class="label"><span class="dot" style="background:${c.color}"></span>${c.label}</div>
+      <div class="value">${c.value}</div>
+      <div class="sub">${c.sub}</div>
+    </div>`).join('');
+}
+
+/* ---------- charts ---------- */
+function renderCharts(){
+  const entries=aggregate().slice(0,12);
+  const labels=entries.map(e=>e.key);
+  const values=entries.map(e=>e.value);
+  const fnLabel={sum:'Összeg',avg:'Átlag',count:'Darabszám',max:'Max',min:'Min'}[$('#aggFn').value];
+  $('#mainChartTitle').textContent=`${fnLabel} — ${$('#catCol').value}`;
+
+  if(mainChart) mainChart.destroy();
+  mainChart=new Chart($('#mainChart'),{
+    type:chartKind,
+    data:{labels,datasets:[{
+      label:fnLabel,data:values,
+      backgroundColor:chartKind==='line'?'rgba(79,124,255,.12)':labels.map((_,i)=>PALETTE[i%PALETTE.length]),
+      borderColor:'#4f7cff',borderWidth:chartKind==='line'?2.5:0,
+      borderRadius:8,fill:chartKind==='line',tension:.35,pointRadius:4,pointBackgroundColor:'#4f7cff'
+    }]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>fmt(c.parsed.y)}}},
+      scales:{
+        x:{grid:{display:false},ticks:{maxRotation:40,minRotation:0,autoSkip:true}},
+        y:{grid:{color:'#eef2f8'},ticks:{callback:v=>fmt(v)}}
+      }}
+  });
+
+  if(pieChart) pieChart.destroy();
+  pieChart=new Chart($('#pieChart'),{
+    type:'doughnut',
+    data:{labels,datasets:[{data:values,backgroundColor:labels.map((_,i)=>PALETTE[i%PALETTE.length]),borderColor:'#fff',borderWidth:2}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'58%',
+      plugins:{legend:{position:'right',labels:{boxWidth:12,font:{size:11},padding:10}},
+      tooltip:{callbacks:{label:c=>` ${c.label}: ${fmt(c.parsed)}`}}}}
+  });
+}
+
+/* ---------- table ---------- */
+function renderTable(){
+  const q=$('#search').value.trim().toLowerCase();
+  let rows=DATA.filter(r=>!q||Object.values(r).some(v=>String(v).toLowerCase().includes(q)));
+  if(sortState.col!=null){
+    const c=sortState.col;
+    rows=[...rows].sort((a,b)=>{
+      const av=a[c],bv=b[c];
+      if(isNum(av)&&isNum(bv)) return (toNum(av)-toNum(bv))*sortState.dir;
+      return String(av).localeCompare(String(bv),'hu')*sortState.dir;
+    });
+  }
+  $('#rowCount').textContent=`${rows.length} sor`;
+  const thead=$('#dataTable thead'),tbody=$('#dataTable tbody');
+  thead.innerHTML='<tr>'+COLUMNS.map(c=>{
+    const ar=sortState.col===c?(sortState.dir>0?'▲':'▼'):'';
+    return `<th data-c="${c}">${c}<span class="arrow">${ar}</span></th>`;
+  }).join('')+'</tr>';
+  tbody.innerHTML=rows.map(r=>'<tr>'+COLUMNS.map(c=>`<td>${r[c]??''}</td>`).join('')+'</tr>').join('');
+  thead.querySelectorAll('th').forEach(th=>th.onclick=()=>{
+    const c=th.dataset.c;
+    if(sortState.col===c) sortState.dir*=-1; else {sortState.col=c;sortState.dir=1;}
+    renderTable();
+  });
+}
+
+function render(){renderKPIs();renderCharts();renderTable();}
+
+/* ---------- file parsing ---------- */
+function handleFile(file){
+  const ext=file.name.split('.').pop().toLowerCase();
+  if(ext==='csv'){
+    Papa.parse(file,{header:true,skipEmptyLines:true,dynamicTyping:false,complete:r=>loadData(r.data)});
+  }else{
+    const reader=new FileReader();
+    reader.onload=e=>{
+      const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});
+      const ws=wb.Sheets[wb.SheetNames[0]];
+      const json=XLSX.utils.sheet_to_json(ws,{defval:''});
+      loadData(json);
+    };
+    reader.readAsArrayBuffer(file);
+  }
+}
+
+/* ---------- manual editor ---------- */
+let gCols=['Kategória','Érték'], gRows=[['','']];
+function openManual(seed){
+  if(seed&&DATA.length){gCols=[...COLUMNS];gRows=DATA.map(r=>COLUMNS.map(c=>r[c]??''));}
+  else if(!gRows.length){gCols=['Kategória','Érték'];gRows=[['','']];}
+  drawGrid(); $('#modal').style.display='flex';
+}
+function drawGrid(){
+  const t=$('#gridEdit');
+  let html='<thead><tr>'+gCols.map((c,i)=>`<th><input value="${c.replace(/"/g,'&quot;')}" data-col="${i}" class="hcell"></th>`).join('')+'<th></th></tr></thead><tbody>';
+  gRows.forEach((row,ri)=>{
+    html+='<tr>'+gCols.map((_,ci)=>`<td><input value="${String(row[ci]??'').replace(/"/g,'&quot;')}" data-r="${ri}" data-cc="${ci}"></td>`).join('')+`<td class="x" data-del="${ri}">✕</td></tr>`;
+  });
+  html+='</tbody>';
+  t.innerHTML=html;
+  t.querySelectorAll('.hcell').forEach(inp=>inp.oninput=e=>gCols[+e.target.dataset.col]=e.target.value);
+  t.querySelectorAll('input[data-cc]').forEach(inp=>inp.oninput=e=>{gRows[+e.target.dataset.r][+e.target.dataset.cc]=e.target.value;});
+  t.querySelectorAll('.x').forEach(x=>x.onclick=e=>{gRows.splice(+e.target.dataset.del,1);if(!gRows.length)gRows=[gCols.map(()=>'')];drawGrid();});
+}
+
+/* ---------- events ---------- */
+const drop=$('#drop'),fileInput=$('#fileInput');
+drop.addEventListener('click',e=>{if(e.target.closest('button'))return;fileInput.click();});
+fileInput.addEventListener('change',e=>{if(e.target.files[0])handleFile(e.target.files[0]);});
+['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('drag');}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('drag');}));
+drop.addEventListener('drop',e=>{if(e.dataTransfer.files[0])handleFile(e.dataTransfer.files[0]);});
+
+$('#btnManual').onclick=()=>openManual(false);
+$('#btnEdit').onclick=()=>openManual(true);
+$('#btnReplace').onclick=()=>{$('#intro').classList.remove('hidden');$('#controls').style.display='none';$('#dash').style.display='none';$('#topActions').style.display='none';fileInput.value='';};
+$('#modalClose').onclick=()=>$('#modal').style.display='none';
+$('#modal').addEventListener('click',e=>{if(e.target===$('#modal'))$('#modal').style.display='none';});
+$('#addRow').onclick=()=>{gRows.push(gCols.map(()=>''));drawGrid();};
+$('#addCol').onclick=()=>{gCols.push('Oszlop '+(gCols.length+1));gRows.forEach(r=>r.push(''));drawGrid();};
+$('#applyManual').onclick=()=>{
+  const rows=gRows.filter(r=>r.some(v=>String(v).trim()!=='')).map(r=>{const o={};gCols.forEach((c,i)=>o[c.trim()||('Oszlop'+i)]=r[i]??'');return o;});
+  if(!rows.length){alert('Adj meg legalább egy sort.');return;}
+  $('#modal').style.display='none';
+  loadData(rows);
+};
+
+$('#catCol').onchange=render; $('#valCol').onchange=render; $('#aggFn').onchange=render;
+$('#search').oninput=renderTable;
+$('#chartType').querySelectorAll('button').forEach(b=>b.onclick=()=>{
+  $('#chartType').querySelectorAll('button').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active');chartKind=b.dataset.t;renderCharts();
+});
+
+$('#btnExport').onclick=()=>{
+  const csv=Papa.unparse(DATA);
+  const blob=new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8;'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='adatok.csv';a.click();
+};
+
+/* ---------- sample ---------- */
+$('#btnSample').onclick=()=>{
+  const months=['Jan','Feb','Már','Ápr','Máj','Jún','Júl','Aug','Szep','Okt','Nov','Dec'];
+  const regions=['Budapest','Debrecen','Szeged','Pécs','Győr'];
+  const cats=['Elektronika','Ruházat','Élelmiszer','Bútor','Játék'];
+  const rows=[];
+  for(let i=0;i<120;i++){
+    rows.push({
+      Hónap:months[i%12],
+      Régió:regions[i%regions.length],
+      Kategória:cats[Math.floor(Math.random()*cats.length)],
+      Bevétel:Math.round(50000+Math.random()*450000),
+      Darabszám:Math.round(5+Math.random()*95)
+    });
+  }
+  loadData(rows);
+  $('#catCol').value='Kategória';$('#valCol').value='Bevétel';render();
+};
+</script>
+</body>
+</html>
